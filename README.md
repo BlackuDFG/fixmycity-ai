@@ -1,29 +1,110 @@
-Um deinen gesamten Prototypen lokal zu testen, folgst du diesen Schritten:
+# FixMyCity AI – AI-Assisted Damage Reporting for Cities
 
-Hintergrund-Worker starten:
-Öffne ein Terminal (Eingabeaufforderung) in deinem Projektverzeichnis und starte den Worker:
+> Smart City Hackathon Pforzheim, 5–8 November 2026 · Team of 7
+> This is my working branch of the team project. Team repository: [oezkansi/fixmycity-ai](https://github.com/oezkansi/fixmycity-ai)
 
-Bash
-python worker.py
-Der Worker läuft nun kontinuierlich im Hintergrund und überwacht die Datenbank.
+A Streamlit web app that lets citizens report damage in public spaces with a photo, a description and their GPS location. AI checks and classifies the report, duplicates are rejected, and a transparent formula ranks all reports for the city administration, taking road type, waiting time and the current weather into account.
 
-Streamlit-App starten:
-Öffne ein zweites Terminal-Fenster im selben Verzeichnis und starte die Web-Oberfläche:
 
-Bash
-streamlit run app.py
-Dein Browser öffnet sich automatisch mit der Anwendung.
+## The problem
 
-End-to-End-Test durchführen:
+Cities receive many damage reports through different channels. The same pothole is reported several times, reports are hard to verify, and limited repair crews have to decide what to fix first. FixMyCity AI turns a photo into a checked, classified and prioritised report, while humans keep the final decision.
 
-Gehe in der App auf den Tab "Bürger-Meldeformular".
+## How it works
 
-Lade ein Testbild (z. B. ein Foto eines Schlaglochs oder einer beschädigten Laterne) hoch.
+```
+Citizen report (photo + description + GPS)
+  → 1. AI validation: does the photo really show the reported damage?
+  → 2. AI classification: category, subcategory, responsible department
+  → 3. Duplicate check against active reports
+  → 4. Priority score (severity, main road, urgency, waiting time, weather)
+  → 5. Damage prognosis over time
+  → 6. Saved to the database → admin dashboard with capacity planning
+```
 
-Gib eine kurze Beschreibung ein (z. B. "Tiefes Schlagloch mitten auf der Straße").
+The app has two tabs: a **citizen reporting form** and an **administration dashboard** that splits reports into active repair sites and a waiting list.
 
-Wähle "Automatisch erkennen" und erlaube den Standortzugriff (das System ruft nun im Hintergrund die GIS-Daten von OpenStreetMap und die Live-Wetterdaten von Open-Meteo ab).
+## Damage categories
 
-Klicke auf "Schadensmeldung absenden". Die KI validiert und klassifiziert das Bild, berechnet die Priorität und speichert den Fall in der SQLite-Datenbank.
+12 main categories, each with 4–8 subcategories, for example:
 
-Wechsle in den Tab "Verwaltungs-Dashboard". Dort siehst du nun live, wie dein gemeldeter Schaden einsortiert wurde – aufgeteilt in Aktive Baustellen oder die Warteliste (gesteuert durch das Kapazitätsmanagement) inklusive Score, Wartetagen und berücksichtigtem Wetterfaktor.
+| Category | Department | Example subcategories |
+|---|---|---|
+| Pothole | Road Maintenance | minor, deep, large, exposed road base |
+| Fallen tree | Parks Department | blocking road, blocking sidewalk, on power line |
+| Broken traffic light | Traffic Engineering | signal off, incorrect signal, pedestrian signal failure |
+| Illegal dumping | Waste Management | bulky waste, chemical waste, suspected asbestos |
+
+Further categories: road crack, sidewalk damage, damaged road sign, fallen branch, streetlight failure, water leak, blocked drain, damaged bench.
+
+Each subcategory carries a **safety baseline (0–100)**, a **deterioration rate**, a **weather sensitivity** and a flag for **mandatory human review** (e.g. a tree on a power line).
+
+## Duplicate detection
+
+Before a report is saved, the system checks whether an **active** report with the **same location, category and subcategory** already exists. If so, the new report is rejected as a duplicate and the citizen sees the ID of the existing case. This keeps the same pothole from appearing on the list five times.
+
+## Prioritisation formula
+
+```
+score = (base_severity × 10 × road_bonus
+         + 1.2 × citizen_urgency
+         + 0.5 × days_waiting) × weather_multiplier
+```
+
+| Factor | Value | Source |
+|---|---|---|
+| `road_bonus` | 1.5 on main roads, otherwise 1.0 | OpenStreetMap Overpass API (road type within 25 m) |
+| `citizen_urgency` | 1–5, rated by the citizen | Reporting form |
+| `days_waiting` | days since the report | Database |
+| `weather_multiplier` | 1.0, +0.4 with rain (> 0.5 mm), +0.6 with frost (< 0 °C) | Open-Meteo API |
+
+Why weather? Rain and frost make potholes and cracks grow faster, so the same damage becomes more urgent in winter. A background worker also raises the score of reports that have waited 10 days or more, so nothing gets stuck at the bottom of the list. Every score comes with a breakdown of its factors, so the administration can see why a report ranks where it does.
+
+## Capacity planning
+
+Each district has a limit on simultaneous repair sites, and only two sites on main roads may be open at the same time. Reports are filled into these slots by score; the rest go to the waiting list.
+
+## Tech stack
+
+| Component | Technology |
+|---|---|
+| Language | Python |
+| Frontend | Streamlit |
+| AI (validation, classification) | Google Gemini API (`google-genai`) |
+| Database | SQLite |
+| Geodata | OpenStreetMap Overpass API |
+| Weather | Open-Meteo API |
+
+## Getting started
+
+```bash
+git clone https://github.com/BlackuDFG/fixmycity-ai.git
+cd fixmycity-ai
+git checkout MaxTest
+pip install streamlit streamlit-geolocation python-dotenv google-genai google-generativeai pillow requests
+```
+
+Create a `.env` file with `GEMINI_API_KEY=your_api_key`, then start two terminals:
+
+```bash
+python worker.py        # background worker
+streamlit run app.py    # web app
+```
+
+## My contribution
+
+This was a team project with seven people. My parts were:
+
+- **Damage categories:** category and subcategory structure with safety baselines, deterioration rates and departments
+- **Duplicate detection:** database check that rejects repeated reports of the same damage
+- **Prioritisation formula:** weighted score with main-road bonus, waiting time and weather factor
+- **Supporting modules:** SQLite database, weather and geodata lookup, capacity planning, damage prognosis
+
+## Next steps
+
+- Match duplicates within a radius (e.g. 20 m) instead of the exact GPS position
+- Calibrate the weights with real data from the city administration
+
+## Status
+
+Hackathon prototype, built in four days. Not production-ready.
