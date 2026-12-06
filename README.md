@@ -95,10 +95,20 @@ streamlit run app.py    # web app
 
 This was a team project with seven people. My parts were:
 
-- **Damage categories:** category and subcategory structure with safety baselines, deterioration rates and departments
-- **Duplicate detection:** database check that rejects repeated reports of the same damage
+- **AI classification and validation:** Gemini API (`google-genai`) and Pillow check whether photo and description match and assign one of 12 damage categories with subcategories
+- **Processing pipeline:** validation → classification → duplicate check → prioritisation → storage
 - **Prioritisation formula:** weighted score with main-road bonus, waiting time and weather factor
-- **Supporting modules:** SQLite database, weather and geodata lookup, capacity planning, damage prognosis
+- **Data layer:** SQLite storage with duplicate detection
+- **Streamlit app:** citizen reporting form, administration dashboard and background worker
+- Together with a teammate: multimodal image analysis (`ai_analysis.py`) and AI risk rating (`ai_priority.py`)
+
+## Setup notes
+
+Things I ran into while setting up the project:
+
+- Use a **Gemini API key** from Google AI Studio, not an OAuth or Google Cloud token
+- Call `load_dotenv()` **before** the Gemini client is created, otherwise the key is not found
+- Do not keep the project in a **OneDrive** folder: the sync can lock the SQLite database file
 
 ## Next steps
 
@@ -107,4 +117,4 @@ This was a team project with seven people. My parts were:
 
 ## Status
 
-Hackathon prototype, built in four days. Not production-ready.
+Hackathon showcase, built in three days to demonstrate the idea and what the app can already do. It is an unfinished prototype, not a production-ready application.
